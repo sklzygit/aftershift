@@ -107,6 +107,7 @@ fn run_platform(
 ) -> Result<()> {
     let [old, new] = ids.map(|id| platform.paths(id));
     if cases.is_empty() {
+        let display = |p: &Path| p.to_string_lossy().replace('\\', "/");
         for (i, area) in AREAS.iter().enumerate() {
             let passed = old[i] == new[i];
             report.push(Finding {
@@ -115,12 +116,12 @@ fn run_platform(
                 subject: area.to_string(),
                 passed,
                 message: if passed {
-                    format!("unchanged: {}", new[i].display())
+                    format!("unchanged: {}", display(&new[i]))
                 } else {
                     format!(
                         "{} -> {} (migration unverified)",
-                        old[i].display(),
-                        new[i].display()
+                        display(&old[i]),
+                        display(&new[i])
                     )
                 },
             });

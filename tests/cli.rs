@@ -234,3 +234,11 @@ fn reject_linked_fixture() {
     let out = rename().arg("--scenario").arg(d.path()).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
+#[test]
+fn report_uses_portable_paths() {
+    let r = report(rename().args(["--platform", "windows"]), 1);
+    assert_eq!(
+        r["checks"][0]["message"],
+        "AppData/Roaming/com.example.notes -> AppData/Roaming/org.example.notes (migration unverified)"
+    );
+}
