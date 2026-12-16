@@ -13,12 +13,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: node --test tests/action.test.cjs
       - run: cargo +stable fmt --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable build --locked --bins --examples
       - run: cargo +stable run --locked -- check --from file:examples/rename/old.json --to file:examples/rename/new.json --scenario examples/rename --repeat -- target/debug/examples/rename
+      - name: Exercise the local Action
+        id: upgrade
+        uses: ./
+        with:
+          from: file:examples/rename/old.json
+          to: file:examples/rename/new.json
+          scenario: examples/rename
+          adapter: '["target/debug/examples/rename"]'
+          repeat: 'true'
+      - name: Verify the Action outputs
+        shell: bash
+        env:
+          REPORT: ${{ steps.upgrade.outputs.report }}
+          FAILED: ${{ steps.upgrade.outputs.failed }}
+          TOTAL: ${{ steps.upgrade.outputs.total }}
+        run: |
+          test "$FAILED" = 0
+          test "$TOTAL" = 18
+          test -s "$REPORT"
       - run: cargo +stable build --release --locked
       - uses: actions/upload-artifact@v4
         with:
@@ -28,3 +49,23 @@ jobs:
             target/release/aftershift.exe
             LICENSE
             README.md
+  release-check:
+    name: Check previous release baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: baseline
+        uses: ./
+        with:
+          from: previous
+          config: examples/rename/old.json
+      - name: Verify stable release selection
+        env:
+          BASELINE: ${{ steps.baseline.outputs.baseline }}
+          TOTAL: ${{ steps.baseline.outputs.total }}
+        run: |
+          test "$TOTAL" = 15
+          test -n "$BASELINE"

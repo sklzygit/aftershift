@@ -31,7 +31,7 @@ enum Action {
 
 #[derive(clap::Args)]
 struct Check {
-    /// Git revision or file:PATH to an old Tauri 2 JSON config.
+    /// Old config: Git revision, file:PATH or previous (highest earlier stable tag).
     #[arg(long)]
     from: String,
     /// Git revision, WORKTREE, or file:PATH to the new config.
@@ -191,7 +191,12 @@ fn run_platform(
 }
 
 fn run(opts: Check) -> Result<bool> {
-    let old = layout::identifier(&opts.from, &opts.config)?;
+    let baseline = if opts.from == "previous" {
+        layout::previous(&opts.to)?
+    } else {
+        opts.from.clone()
+    };
+    let old = layout::identifier(&baseline, &opts.config)?;
     let new = layout::identifier(&opts.to, &opts.config)?;
     let cases = opts
         .scenario
@@ -217,10 +222,11 @@ fn run(opts: Check) -> Result<bool> {
         println!(
             "{}",
             serde_json::to_string_pretty(
-                &serde_json::json!({"from":old,"to":new,"mode":mode,"failed":failed,"checks":report})
+                &serde_json::json!({"baseline":baseline,"target":opts.to,"from":old,"to":new,"mode":mode,"failed":failed,"checks":report})
             )?
         );
     } else {
+        println!("Baseline: {baseline} -> {}", opts.to);
         println!("Aftershift | {old} -> {new} | {mode}");
         for r in &report {
             println!(

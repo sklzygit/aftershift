@@ -108,3 +108,60 @@ pub fn identifier(source: &str, config: &str) -> Result<String> {
     );
     Ok(id.into())
 }
+
+/// Select the highest stable version strictly behind the target, never a tag on it.
+pub fn previous(target: &str) -> Result<String> {
+    let rev = if target == "WORKTREE" || target.starts_with("file:") {
+        "HEAD"
+    } else {
+        target
+    };
+    let git = |args: &[&str]| -> Result<String> {
+        let out = Command::new("git")
+            .args(args)
+            .output()
+            .context("starting git")?;
+        ensure!(
+            out.status.success(),
+            "git {} failed: {}",
+            args[0],
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    };
+    ensure!(
+        git(&["rev-parse", "--is-shallow-repository"])? == "false",
+        "previous requires full Git history. Use fetch-depth: 0 or specify --from explicitly"
+    );
+    let commit = git(&[
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        &format!("{rev}^{{commit}}"),
+    ])?;
+    let tags = git(&["tag", "--merged", &commit, "--no-contains", &commit])?;
+    let mut best = None;
+    for tag in tags.lines() {
+        let mut version = [0_u64; 3];
+        let mut parts = tag.strip_prefix('v').unwrap_or(tag).split('.');
+        if !version.iter_mut().all(|n| {
+            let Some(part) = parts.next() else {
+                return false;
+            };
+            if part.starts_with('+') || (part.len() > 1 && part.starts_with('0')) {
+                return false;
+            }
+            let Ok(value) = part.parse() else {
+                return false;
+            };
+            *n = value;
+            true
+        }) || parts.next().is_some()
+        {
+            continue;
+        }
+        best = best.max(Some((version, tag)));
+    }
+    let (_,tag)=best.context("no earlier reachable stable tag (vX.Y.Z or X.Y.Z). Fetch tags or specify --from explicitly")?;
+    Ok(format!("refs/tags/{tag}"))
+}

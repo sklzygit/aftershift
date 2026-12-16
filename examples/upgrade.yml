@@ -1,0 +1,25 @@
+name: Upgrade compatibility
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check storage paths
+        id: storage
+        uses: sklzygit/aftershift@v2
+      - name: Save report even on incompatibility
+        if: always() && steps.storage.outputs.report != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: aftershift-report
+          path: ${{ steps.storage.outputs.report }}

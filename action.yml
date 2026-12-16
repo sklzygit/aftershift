@@ -1,0 +1,38 @@
+name: Aftershift
+description: Test Tauri 2 storage compatibility before merging or releasing
+branding:
+  icon: database
+  color: blue
+inputs:
+  from:
+    description: "Old Git revision, file:PATH or previous. Defaults to the PR base SHA or previous."
+  to:
+    description: "New Git revision, file:PATH or WORKTREE"
+    default: WORKTREE
+  config:
+    description: Path to the Tauri config from the repository root
+    default: src-tauri/tauri.conf.json
+  platform:
+    description: "One layout (linux, macos, windows) or leave empty for all"
+  scenario:
+    description: Path to a scenario folder with files/ and optional checks.json
+  adapter:
+    description: 'JSON array of executable and arguments, for example ["node","scripts/migrate.mjs"]'
+  repeat:
+    description: Run the migration twice on each fixture
+    default: 'false'
+  timeout:
+    description: Adapter time limit in seconds per pass
+    default: '30'
+outputs:
+  baseline:
+    description: Resolved baseline revision or file
+  failed:
+    description: Number of failed checks
+  total:
+    description: Total checks run
+  report:
+    description: Absolute path to the JSON report on the runner
+runs:
+  using: node24
+  main: action.cjs

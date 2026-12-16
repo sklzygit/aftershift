@@ -81,6 +81,19 @@ fn git_revisions_without_checkout() {
     assert_eq!(r["failed"], 5);
     assert_eq!(r["from"], "com.example.notes");
     assert_eq!(r["to"], "org.example.notes");
+    let mut auto = check();
+    auto.current_dir(repo.path())
+        .args(["--config", "app.json", "--from", "previous", "--to", "new"]);
+    assert_eq!(auto.output().unwrap().status.code(), Some(2));
+    for name in ["v1.9.0", "1.10.0", "v2.0.0-beta.1", "v03.0.0", "dev"] {
+        git(&["tag", name, "old"]);
+    }
+    git(&["tag", "v2.0.0", "new"]);
+    let auto_report = report(&mut auto, 1);
+    assert_eq!(auto_report["baseline"], "refs/tags/1.10.0");
+    assert_eq!(auto_report["failed"], 15);
+    git(&["tag", "-a", "v1.11.0", "old", "-m", "release"]);
+    assert_eq!(report(&mut auto, 1)["baseline"], "refs/tags/v1.11.0");
 }
 #[test]
 fn bad_config_and_unknown_revision() {

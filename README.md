@@ -10,18 +10,84 @@ during a move, or a second launch that overwrites the first migration.
 
 ## Install
 
-Download the [Windows x64 release](https://github.com/sklzygit/aftershift/releases/tag/v1.0.0)
+Download the [Windows x64 release](https://github.com/sklzygit/aftershift/releases/tag/v2.0.0)
 or install from source with stable Rust and Git.
 
 ```sh
-cargo install --locked --git https://github.com/sklzygit/aftershift --tag v1.0.0
+cargo install --locked --git https://github.com/sklzygit/aftershift --tag v2.0.0
 ```
+
+## GitHub Actions
+
+Copy [examples/upgrade.yml](examples/upgrade.yml) to
+`.github/workflows/upgrade.yml` in your Tauri app. The workflow checks pull
+requests, version tags and manual runs. It saves the JSON report even when
+a storage check fails. To block publication, put your publish step **after**
+the check in the same job, or set `needs: upgrade` on your release job in
+the same workflow. An independent workflow cannot prevent another one
+from publishing.
+
+The smallest setup inside a job is:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+      persist-credentials: false
+  - uses: sklzygit/aftershift@v2
+    with:
+      config: src-tauri/tauri.conf.json
+```
+
+The Action runs on Node 24 and builds the locked CLI with stable Rust on
+the runner. Use a GitHub-hosted desktop runner or provide Git, Cargo and
+a compatible Actions runner yourself. Only read access to contents is
+needed. The Action writes a job summary and up to ten error annotations.
+It does not post PR comments or publish your app.
+
+### How the baseline is selected
+
+On a pull request the default is the PR base commit. Other events use
+`previous`, the highest numeric stable version tag reachable from the
+target commit's parents. This excludes all tags on the target commit
+and ignores prereleases. Accepted names are vX.Y.Z and X.Y.Z. For
+WORKTREE and file inputs, Git HEAD is the reference point. This means
+uncommitted edits on a tagged HEAD compare with the release before HEAD.
+Set an explicit baseline to compare against HEAD itself. Shallow history
+or no qualifying tag fails the automatic check. Fetch all history or
+provide a baseline for a first release.
+
+### Verify a migration in CI
+
+Build your adapter first. Replace the example executable and scenario
+with your app's paths. Arguments are a JSON array passed without a shell.
+
+```yaml
+- uses: sklzygit/aftershift@v2
+  id: storage
+  with:
+    from: previous
+    scenario: tests/profile-v1
+    adapter: '["target/debug/migrate-profile", "--test-mode"]'
+    repeat: 'true'
+    timeout: '60'
+```
+
+Inputs match the CLI flags below. The optional **to** input defaults to
+WORKTREE. The Action exposes **baseline**, **total**, **failed** and
+**report** (an absolute runner-local JSON path). For example, use
+`${{ steps.storage.outputs.report }}` with actions/upload-artifact.
+Configuration and build errors can stop the check before a report exists.
+Use trusted adapters only, especially when checking changes from forks.
+Never run unreviewed migration code with release credentials.
 
 ## Compare two releases
 
 Run from your app's repository root. Fetch both tags first.
 
 ```sh
+aftershift check --from previous
 aftershift check --from v1.4.0 --to v2.0.0
 aftershift check --from HEAD --config desktop/tauri.conf.json --json
 ```
@@ -128,7 +194,7 @@ Launching an ordinary app that resolves its own profile may modify real data.
 | 1 | Path change, migration error, timeout or assertion failure |
 | 2 | Invalid invocation, input or fixture setup |
 
-Use `--json` for a report with from, to, mode, failed and checks. Input errors
+Use `--json` for a report with baseline, target, from, to, mode, failed and checks. Input errors
 go to stderr. In CI fetch the baseline tag and use a trusted adapter.
 
 Aftershift models standard desktop paths from Tauri 2.13. Config and data
@@ -138,7 +204,7 @@ These are path simulations on the host filesystem. Run native CI for actual
 platform behavior. Only the supplied JSON is read. Provide merged configs
 yourself if using platform overrides. Custom appDirectoriesOverride layouts,
 mobile apps, live installer execution, database schema inspection and crash
-injection are outside v1. An adapter can make application-specific checks
+injection are outside v2. An adapter can make application-specific checks
 and return nonzero if they fail.
 
 ## Development
@@ -147,6 +213,7 @@ and return nonzero if they fail.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+node --test tests/action.test.cjs
 ```
 
 MIT licensed.
