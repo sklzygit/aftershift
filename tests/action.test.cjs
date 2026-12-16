@@ -55,3 +55,7 @@ test("a failed check blocks release but preserves the report", {timeout:180000},
   assert.equal(JSON.parse(fs.readFileSync(file,"utf8")).failed,2);
   assert.match(content,/failed=2/);
 });
+test("Electron recovery forwards named checkpoints as separate arguments", () => {
+  const args = argumentsFor({framework:"electron",interrupt:"prefs, notes",adapter:'["node","adapter.js"]'}, {});
+  assert.deepEqual(args.slice(-6),["--framework=electron","--interrupt=prefs","--interrupt=notes","--","node","adapter.js"]);
+});

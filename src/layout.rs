@@ -18,6 +18,25 @@ pub enum Platform {
     Linux,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Framework {
+    Tauri,
+    Electron,
+}
+
+impl Framework {
+    pub fn config(self) -> &'static str {
+        match self {
+            Self::Tauri => "src-tauri/tauri.conf.json",
+            Self::Electron => "package.json",
+        }
+    }
+    pub fn supports(self, area: &str) -> bool {
+        self == Self::Tauri || area == "data"
+    }
+}
+
 impl Platform {
     pub fn name(self) -> &'static str {
         match self {
@@ -26,7 +45,7 @@ impl Platform {
             Self::Linux => "linux",
         }
     }
-    pub fn paths(self, id: &str) -> [PathBuf; 5] {
+    pub fn paths(self, id: &str, framework: Framework) -> [PathBuf; 5] {
         let bases = match self {
             Self::Windows => [
                 "AppData/Roaming",
@@ -50,6 +69,10 @@ impl Platform {
                 ".local/share",
             ],
         };
+        // Electron fixtures are restricted to data/, the default userData root.
+        if framework == Framework::Electron {
+            return std::array::from_fn(|_| Path::new(bases[0]).join(id));
+        }
         let mut result = bases.map(|base| Path::new(base).join(id));
         if !matches!(self, Self::Macos) {
             result[4].push("logs")
@@ -58,7 +81,7 @@ impl Platform {
     }
 }
 
-pub fn identifier(source: &str, config: &str) -> Result<String> {
+pub fn identifier(source: &str, config: &str, framework: Framework) -> Result<String> {
     let bytes = if let Some(path) = source.strip_prefix("file:") {
         fs::read(path).with_context(|| format!("reading {path}"))?
     } else if source == "WORKTREE" {
@@ -85,6 +108,24 @@ pub fn identifier(source: &str, config: &str) -> Result<String> {
     };
     let doc: Value = serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
         .with_context(|| format!("expected JSON at {source}"))?;
+
+    if framework == Framework::Electron {
+        let id = doc
+            .get("productName")
+            .or_else(|| doc.get("name"))
+            .and_then(Value::as_str)
+            .context("expected Electron productName or name in package.json")?;
+        ensure!(
+            !id.is_empty()
+                && id.trim() == id
+                && !id.ends_with('.')
+                && !id
+                    .chars()
+                    .any(|c| c.is_control() || r#"<>:"/\\|?*"#.contains(c)),
+            "invalid Electron profile name at {source}. Supply a portable productName"
+        );
+        return Ok(id.to_owned());
+    }
     for field in [
         "appDirectoriesOverride",
         "app-directories-override",

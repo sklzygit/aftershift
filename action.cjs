@@ -6,13 +6,18 @@ const { spawnSync } = require("node:child_process");
 function argumentsFor(inputs, event) {
   const baseline = inputs.from || event.pull_request?.base?.sha || "previous";
   const args = ["check", "--json", "--from=" + baseline];
-  for (const key of ["to", "config", "platform", "scenario", "timeout"]) {
+  for (const key of ["to", "framework", "config", "platform", "scenario", "timeout"]) {
     if (inputs[key]) args.push("--" + key + "=" + inputs[key]);
   }
   if (!["true", "false", ""].includes(inputs.repeat || "")) {
     throw Error("repeat must be true or false");
   }
   if (inputs.repeat === "true") args.push("--repeat");
+  if (inputs.interrupt) {
+    for (const point of inputs.interrupt.split(",")) {
+      args.push("--interrupt=" + point.trim());
+    }
+  }
   if (inputs.adapter) {
     let parts;
     try { parts = JSON.parse(inputs.adapter); }
@@ -34,7 +39,7 @@ function summary(report) {
   const failures = report.checks.filter(c => !c.passed);
   const rows = [
     "## Aftershift " + (failures.length ? "failed" : "passed"),
-    cell(report.baseline) + " → " + cell(report.target) + " · " + report.mode,
+    cell(report.baseline) + " → " + cell(report.target) + " · " + report.mode + " / " + report.framework,
     "", cell(report.from) + " → " + cell(report.to),
     "", report.failed + " failed out of " + report.checks.length + " checks.",
     "", "| Layout | Passed | Failed |", "|---|---:|---:|"
@@ -65,7 +70,7 @@ function error(message) {
 function run() {
   const env = process.env;
   const inputs = {};
-  for (const key of ["from","to","config","platform","scenario","timeout","repeat","adapter"]) {
+  for (const key of ["from","to","framework","interrupt","config","platform","scenario","timeout","repeat","adapter"]) {
     inputs[key] = env["INPUT_" + key.toUpperCase()]?.trim();
   }
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8"));

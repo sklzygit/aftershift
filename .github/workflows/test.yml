@@ -40,6 +40,22 @@ jobs:
           test "$FAILED" = 0
           test "$TOTAL" = 18
           test -s "$REPORT"
+      - name: Test Electron restart after each write
+        id: recovery
+        uses: ./
+        with:
+          framework: electron
+          from: file:examples/electron/old.json
+          to: file:examples/electron/new.json
+          scenario: examples/electron
+          interrupt: preferences, notes
+          repeat: 'true'
+          adapter: '["node","examples/electron/migrate.mjs"]'
+      - name: Verify recovery coverage
+        shell: bash
+        env:
+          TOTAL: ${{ steps.recovery.outputs.total }}
+        run: test "$TOTAL" = 60
       - run: cargo +stable build --release --locked
       - uses: actions/upload-artifact@v4
         with:

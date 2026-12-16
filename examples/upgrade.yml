@@ -16,7 +16,7 @@ jobs:
           persist-credentials: false
       - name: Check storage paths
         id: storage
-        uses: sklzygit/aftershift@v2
+        uses: sklzygit/aftershift@v3
       - name: Save report even on incompatibility
         if: always() && steps.storage.outputs.report != ''
         uses: actions/upload-artifact@v4

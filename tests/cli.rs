@@ -255,3 +255,116 @@ fn report_uses_portable_paths() {
         "AppData/Roaming/com.example.notes -> AppData/Roaming/org.example.notes (migration unverified)"
     );
 }
+
+fn electron() -> Command {
+    let mut c = check();
+    c.args([
+        "--framework",
+        "electron",
+        "--from",
+        "file:examples/electron/old.json",
+        "--to",
+        "file:examples/electron/new.json",
+    ]);
+    c
+}
+
+#[test]
+fn electron_profile_defaults_and_names() {
+    let r = report(&mut electron(), 1);
+    assert_eq!(r["framework"], "electron");
+    assert_eq!(r["from"], "Pocket Notes");
+    assert_eq!(r["failed"], 3);
+    for (row, root) in r["checks"].as_array().unwrap().iter().zip([
+        "AppData/Roaming",
+        "Library/Application Support",
+        ".config",
+    ]) {
+        assert_eq!(
+            row["message"],
+            format!("{root}/Pocket Notes -> {root}/Pocket Notebook (migration unverified)")
+        );
+    }
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("package.json");
+    fs::write(&file, r#"{"name":"notes"}"#).unwrap();
+    let mut cmd = check();
+    cmd.current_dir(d.path())
+        .args(["--framework", "electron", "--from", "file:package.json"]);
+    assert_eq!(report(&mut cmd, 0)["to"], "notes");
+    for invalid in ["../bad", "bad/name", "C:bad", "..", ""] {
+        fs::write(&file, serde_json::json!({"name":invalid}).to_string()).unwrap();
+        assert_eq!(cmd.output().unwrap().status.code(), Some(2));
+    }
+    assert_eq!(
+        electron()
+            .args(["--scenario", "examples/rename"])
+            .output()
+            .unwrap()
+            .status
+            .code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn checkpoint_helper() {
+    if env::var_os("AFTERSHIFT_TEST_RECOVERY").is_none() {
+        return;
+    }
+    let data = PathBuf::from(env::var_os("AFTERSHIFT_NEW_DATA").unwrap());
+    let src = PathBuf::from(env::var_os("AFTERSHIFT_OLD_DATA").unwrap());
+    fs::create_dir_all(&data).unwrap();
+    let prefs = data.join("preferences.json");
+    if prefs.is_file() && env::var("AFTERSHIFT_TEST_RECOVERY").unwrap() == "broken" {
+        return;
+    }
+    fs::copy(src.join("preferences.json"), prefs).unwrap();
+    if env::var("AFTERSHIFT_INTERRUPT").as_deref() == Ok("preferences") {
+        fs::write(env::var_os("AFTERSHIFT_READY").unwrap(), "ready").unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        panic!("parent did not interrupt adapter")
+    }
+    fs::copy(src.join("notes.txt"), data.join("notes.txt")).unwrap();
+}
+
+#[test]
+fn interruption_catches_a_failure_only_on_restart() {
+    let run = |mode: &str, point: &str, code: i32| {
+        let mut c = electron();
+        c.env("AFTERSHIFT_TEST_RECOVERY", mode)
+            .args([
+                "--platform",
+                "linux",
+                "--scenario",
+                "examples/electron",
+                "--repeat",
+                "--interrupt",
+                point,
+                "--",
+            ])
+            .arg(env::current_exe().unwrap())
+            .args(["--exact", "checkpoint_helper"]);
+        report(&mut c, code)
+    };
+    let r = run("broken", "preferences", 1);
+    assert_eq!(r["failed"], 1);
+    let failed = r["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["passed"] == false)
+        .unwrap();
+    assert_eq!(failed["subject"], "data/notes.txt");
+    assert_eq!(failed["step"], "recover preferences / pass 1");
+    assert_eq!(
+        run("fixed", "preferences", 0)["checks"]
+            .as_array()
+            .unwrap()
+            .len(),
+        13
+    );
+    let r = run("fixed", "unreachable", 1);
+    assert_eq!(r["checks"][6]["step"], "interrupt");
+    assert_eq!(r["checks"][6]["passed"], false);
+}

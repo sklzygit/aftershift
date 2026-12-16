@@ -1,5 +1,5 @@
 name: Aftershift
-description: Test Tauri 2 storage compatibility before merging or releasing
+description: Test Electron and Tauri 2 storage compatibility before merging or releasing
 branding:
   icon: database
   color: blue
@@ -10,8 +10,12 @@ inputs:
     description: "New Git revision, file:PATH or WORKTREE"
     default: WORKTREE
   config:
-    description: Path to the Tauri config from the repository root
-    default: src-tauri/tauri.conf.json
+    description: Config path from the repository root (defaults to framework config)
+  framework:
+    description: "tauri or electron"
+    default: tauri
+  interrupt:
+    description: "Comma-separated migration checkpoint names for recovery testing"
   platform:
     description: "One layout (linux, macos, windows) or leave empty for all"
   scenario:

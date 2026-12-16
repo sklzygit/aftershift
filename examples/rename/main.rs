@@ -14,6 +14,12 @@ fn main() -> Result<()> {
         doc["schema"] = 2.into();
         fs::write(settings, serde_json::to_vec(&doc)?)?;
     }
+    if env::var("AFTERSHIFT_INTERRUPT").as_deref() == Ok("settings") {
+        fs::write(path("AFTERSHIFT_READY"), "settings")?;
+        loop {
+            std::thread::park();
+        }
+    }
     let notes = data.join("notes.txt");
     if !notes.try_exists()? {
         fs::copy(path("AFTERSHIFT_OLD_DATA").join("notes.txt"), notes)?;
