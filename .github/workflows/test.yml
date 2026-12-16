@@ -1,0 +1,30 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --locked --bins --examples
+      - run: cargo +stable run --locked -- check --from file:examples/rename/old.json --to file:examples/rename/new.json --scenario examples/rename --repeat -- target/debug/examples/rename
+      - run: cargo +stable build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aftershift-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/release/aftershift
+            target/release/aftershift.exe
+            LICENSE
+            README.md
